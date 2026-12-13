@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Disposable Cam</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Disposable">
+<style>
+:root{--body:#e8b92c;--ink:#1d1a14;--lens:#2b2a26;--accent:#d8402b;--paper:#f4ead2;--screen:#0e0d0b;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root{--body:#e8b92c;--ink:#1d1a14}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--body);font-family:"Trebuchet MS","Avenir Next",system-ui,sans-serif;color:var(--ink);overflow:hidden}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+.top{display:flex;justify-content:space-between;align-items:center;padding:10px 18px}
+.brand{font-weight:800;font-size:20px;letter-spacing:-.5px;font-style:italic}
+.counter{background:var(--ink);color:#ffb347;font:700 22px "Courier New",monospace;padding:4px 12px;border-radius:6px;min-width:64px;text-align:center}
+.finder{position:relative;flex:1;margin:0 14px;border-radius:14px;overflow:hidden;background:var(--screen);border:5px solid var(--ink);min-height:0}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:contrast(1.15) saturate(1.2) sepia(.18) brightness(1.04)}
+video.front{transform:scaleX(-1)}
+.fx{position:absolute;inset:0;pointer-events:none}
+.vig{background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.6) 100%)}
+.warm{background:rgba(255,190,110,.14);mix-blend-mode:multiply}
+.leak{background:radial-gradient(circle at 0% 20%,rgba(255,110,40,.45),transparent 45%);mix-blend-mode:screen}
+.grain{opacity:.35;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.2 -.1'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>")}
+.flash{background:#fff;opacity:0;transition:opacity .35s}
+.flash.on{opacity:.9;transition:none}
+.msg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:28px;color:var(--paper);line-height:1.5;font-size:16px}
+.bottom{display:flex;align-items:center;justify-content:space-around;padding:16px 10px 12px}
+.side{width:64px;height:48px;border:0;border-radius:10px;background:var(--ink);color:var(--paper);font:700 13px inherit;font-family:inherit}
+.shutter{width:84px;height:84px;border-radius:50%;border:6px solid var(--ink);background:var(--accent);box-shadow:0 5px 0 var(--ink);transition:transform .08s,box-shadow .08s}
+.shutter:active{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button:disabled{opacity:.4}
+.roll{position:fixed;inset:0;background:var(--screen);color:var(--paper);display:none;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px calc(env(safe-area-inset-bottom,0px) + 12px);z-index:5}
+.roll.open{display:flex}
+.roll header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.roll h2{margin:0;font-size:20px}
+.roll .close{background:var(--body);color:var(--ink);border:0;border-radius:8px;padding:8px 14px;font:700 14px inherit;font-family:inherit}
+.grid{overflow:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;align-content:start;flex:1}
+.grid img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:4px;background:#222}
+.empty{color:#b9ad92;padding:30px 10px;line-height:1.5}
+.viewer{position:fixed;inset:0;background:rgba(0,0,0,.94);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:6;padding:20px}
+.viewer.open{display:flex}
+.viewer img{max-width:100%;max-height:72%;border-radius:6px}
+.viewer .row{display:flex;gap:10px}
+.viewer button{background:var(--body);color:var(--ink);border:0;border-radius:8px;padding:12px 18px;font:700 15px inherit;font-family:inherit}
+.viewer button.alt{background:#3a372f;color:var(--paper)}
+@media (prefers-reduced-motion:reduce){.flash{transition:none}}
+</style>
+</head>
+<body>
+<div class="top"><div class="brand">Disposable</div><div class="counter" id="count">0</div></div>
+<div class="finder">
+  <video id="v" playsinline muted autoplay></video>
+  <div class="fx warm"></div><div class="fx leak"></div><div class="fx vig"></div><div class="fx grain"></div>
+  <div class="fx flash" id="flash"></div>
+  <div class="msg" id="msg"></div>
+</div>
+<div class="bottom">
+  <button class="side" id="rollBtn">Roll</button>
+  <button class="shutter" id="shot" aria-label="Take photo"></button>
+  <button class="side" id="flip">Flip</button>
+</div>
+
+<div class="roll" id="roll">
+  <header><h2>Your roll</h2><button class="close" id="closeRoll">Close</button></header>
+  <div class="grid" id="grid"></div>
+</div>
+<div class="viewer" id="viewer">
+  <img id="big" alt="Photo">
+  <div class="row"><button id="save">Save to Photos</button><button class="alt" id="closeBig">Back</button></div>
+</div>
+
+<script>
+(function(){
+  var taken=0, shots=[], facing="environment", stream=null, current=null;
+  var v=document.getElementById("v"), msg=document.getElementById("msg"), count=document.getElementById("count");
+  var shotBtn=document.getElementById("shot"), flash=document.getElementById("flash");
+
+  function showMsg(t){msg.textContent=t;msg.style.display="flex"}
+  function hideMsg(){msg.style.display="none"}
+
+  async function start(){
+    if(stream){stream.getTracks().forEach(function(t){t.stop()})}
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1920}},audio:false});
+      v.srcObject=stream; v.className=facing==="user"?"front":""; hideMsg();
+      await v.play();
+    }catch(e){
+      var n=(e&&e.name)||"Error", framed=false; try{framed=window.self!==window.top}catch(x){framed=true}
+      showMsg(framed?"This page is running inside another page, which blocks the camera ("+n+"). Open the link directly in Safari, or host the file on your own site.":"The camera did not start ("+n+"). Check Settings > Safari > Camera is set to Ask or Allow, then tap Try again.");
+      msg.style.flexDirection="column";
+      var b=document.createElement("button"); b.className="side"; b.style.cssText="width:auto;padding:0 18px;margin-top:16px"; b.textContent="Try again"; b.onclick=start; msg.appendChild(b);
+    }
+  }
+
+  var noise=document.createElement("canvas"); noise.width=noise.height=256;
+  (function(){var c=noise.getContext("2d"),d=c.createImageData(256,256);
+    for(var i=0;i<d.data.length;i+=4){var n=128+(Math.random()-.5)*160;d.data[i]=d.data[i+1]=d.data[i+2]=n;d.data[i+3]=255}
+    c.putImageData(d,0,0)})();
+
+  function capture(){
+    var vw=v.videoWidth, vh=v.videoHeight; if(!vw) return;
+    var W=1200,H=1600, c=document.createElement("canvas"); c.width=W; c.height=H;
+    var x=c.getContext("2d");
+    var s=Math.max(W/vw,H/vh), dw=vw*s, dh=vh*s, dx=(W-dw)/2, dy=(H-dh)/2;
+    x.save();
+    if(facing==="user"){x.translate(W,0);x.scale(-1,1)}
+    x.drawImage(v,dx,dy,dw,dh);
+    x.restore();
+    // contrast boost
+    x.globalCompositeOperation="overlay"; x.globalAlpha=.5; x.drawImage(c,0,0); x.globalAlpha=1;
+    // warm cast
+    x.globalCompositeOperation="multiply"; x.fillStyle="rgba(255,190,110,.16)"; x.fillRect(0,0,W,H);
+    // light leak
+    x.globalCompositeOperation="screen";
+    var side=Math.random()<.5?0:W, lg=x.createRadialGradient(side,H*.2,0,side,H*.2,W*.7);
+    lg.addColorStop(0,"rgba(255,110,40,.5)"); lg.addColorStop(1,"rgba(255,110,40,0)");
+    x.fillStyle=lg; x.fillRect(0,0,W,H);
+    // grain
+    x.globalCompositeOperation="overlay"; x.globalAlpha=.4;
+    x.fillStyle=x.createPattern(noise,"repeat"); x.fillRect(0,0,W,H); x.globalAlpha=1;
+    // vignette
+    x.globalCompositeOperation="source-over";
+    var vg=x.createRadialGradient(W/2,H/2,H*.3,W/2,H/2,H*.75);
+    vg.addColorStop(0,"rgba(0,0,0,0)"); vg.addColorStop(1,"rgba(0,0,0,.6)");
+    x.fillStyle=vg; x.fillRect(0,0,W,H);
+    // date stamp
+    var d=new Date(), p=function(n){return String(n).padStart(2,"0")};
+    var stamp="'"+String(d.getFullYear()).slice(2)+"  "+p(d.getMonth()+1)+"  "+p(d.getDate());
+    x.font="bold 54px 'Courier New',monospace"; x.textAlign="right";
+    x.shadowColor="rgba(255,120,0,.9)"; x.shadowBlur=14; x.fillStyle="#ffa43a";
+    x.fillText(stamp,W-60,H-70); x.shadowBlur=0;
+    c.toBlob(function(b){
+      var url=URL.createObjectURL(b); shots.unshift({blob:b,url:url}); renderGrid();
+    },"image/jpeg",.9);
+  }
+
+  function takePhoto(){
+    capture(); taken++; count.textContent=taken;
+    flash.classList.add("on"); setTimeout(function(){flash.classList.remove("on")},60);
+    if(navigator.vibrate) navigator.vibrate(20);
+  }
+
+  function renderGrid(){
+    var g=document.getElementById("grid"); g.innerHTML="";
+    if(!shots.length){g.style.display="block";g.innerHTML='<div class="empty">No photos yet. Take a few and they will show up here.</div>';return}
+    g.style.display="grid";
+    shots.forEach(function(s){var i=document.createElement("img");i.src=s.url;i.alt="Photo";
+      i.onclick=function(){current=s;document.getElementById("big").src=s.url;document.getElementById("viewer").classList.add("open")};
+      g.appendChild(i)});
+  }
+
+  async function save(){
+    if(!current) return;
+    var f=new File([current.blob],"disposable-"+Date.now()+".jpg",{type:"image/jpeg"});
+    try{
+      if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}
+    }catch(e){if(e&&e.name==="AbortError")return}
+    var a=document.createElement("a");a.href=current.url;a.download=f.name;a.click();
+  }
+
+  shotBtn.onclick=takePhoto;
+  document.getElementById("flip").onclick=function(){facing=facing==="user"?"environment":"user";start()};
+  document.getElementById("rollBtn").onclick=function(){document.getElementById("roll").classList.add("open")};
+  document.getElementById("closeRoll").onclick=function(){document.getElementById("roll").classList.remove("open")};
+  document.getElementById("closeBig").onclick=function(){document.getElementById("viewer").classList.remove("open")};
+  document.getElementById("save").onclick=save;
+  renderGrid(); start();
+})();
+</script>
+</body>
+</html>
